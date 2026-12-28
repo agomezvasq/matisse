@@ -12,7 +12,7 @@
 <meta property="og:url" content="https://byandr.es/matisse/">
 <meta property="og:image" content="https://byandr.es/matisse/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
 <style>
 /* The interface has no color of its own, so every color on screen comes from a photo. */
 :root{color-scheme:light dark;--bg:light-dark(#e6e6e6,#191919);--ink:light-dark(#141414,#f2f2f2);--soft:light-dark(#4c4c4c,#b4b4b4);--card:light-dark(#fafafa,#262626);--line:light-dark(#c4c4c4,#444)}
@@ -66,7 +66,7 @@ h1{margin:0;font-size:clamp(26px,4vw,36px);line-height:1.05;font-weight:700;lett
 <style>
 footer{position:fixed;inset:auto 0 0;padding:0 20px 14px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;pointer-events:none}
 footer>*{pointer-events:auto}
-.opts{display:flex;gap:10px}
+.opts{display:flex;gap:10px;align-items:center}
 @media(max-width:960px){.seg span{display:none}}
 .seg{display:flex;background:var(--card);border-radius:10px;padding:3px}
 .seg button{min-height:44px;padding:0 14px;font-weight:500;color:var(--soft)}
@@ -75,8 +75,11 @@ a{color:inherit}
 @media(max-width:620px){header{padding:14px 16px}footer{padding:0 16px 10px;justify-content:center}#how{font-size:14px}.seg button{padding:0 12px;font-size:15px}}
 </style>
 <footer>
-  <div class="seg" id="views" role="group" aria-label="Layout">
-    <button data-v="cylinder" aria-pressed="true">Cylinder</button><button data-v="wheel" aria-pressed="false">Wheel</button><button data-v="palettes" aria-pressed="false">Palettes</button>
+  <div class="opts">
+    <div class="seg" id="views" role="group" aria-label="Layout">
+      <button data-v="cylinder" aria-pressed="true">Cylinder</button><button data-v="wheel" aria-pressed="false">Wheel</button><button data-v="palettes" aria-pressed="false">Palettes</button>
+    </div>
+    <button class="second" id="info" aria-haspopup="dialog">About</button>
   </div>
   <div class="opts">
     <div class="seg" id="modes" role="group" aria-label="How each photo's hue is chosen">
@@ -129,6 +132,51 @@ dt{color:var(--soft)}dd{margin:0;font-weight:500;font-variant-numeric:tabular-nu
       <button id="shut">Close</button></div>
   </div>
 </section>
+<style>
+#about{width:min(660px,100vw - 28px);max-width:none;max-height:calc(100dvh - 70px);margin:auto;padding:0;border:0;border-radius:34px;overflow:hidden;background:var(--card);color:var(--ink);text-align:left}
+#about[open]{display:flex;animation:rise .42s cubic-bezier(.2,.9,.3,1)}
+#about::backdrop{background:color-mix(in srgb,light-dark(var(--ink),var(--bg)) 65%,transparent);animation:fade .42s cubic-bezier(.2,.9,.3,1)}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.94)}}
+@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#about::backdrop{animation:none}}
+#body{flex:1;overflow:auto;padding:32px 40px 30px}
+#x{position:absolute;top:18px;right:18px;width:38px;height:38px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;z-index:1;background:var(--card);box-shadow:0 0 0 6px var(--card)} /* same as the panel, so it only shows when text scrolls under it */
+#x:hover{background:var(--bg)}
+#top{display:flex;flex-wrap:wrap;align-items:center;gap:34px}
+#mark{display:block;width:200px;height:200px;margin-left:-6px;flex:none}
+#top h2{margin:0;font-size:64px;font-weight:600;line-height:1;letter-spacing:-.05em}
+#top p{margin:8px 0 0;font-size:17px;color:var(--soft)}
+#facts{display:grid;grid-template-columns:max-content 1fr;gap:0 28px;margin:22px 0 0;font-size:16px;line-height:1.35}
+#facts>*{margin:0;padding:8px 0;border-top:1px solid var(--line)}
+#facts dt{font-weight:400}
+#explain{margin:20px 0 0;padding:18px 20px;border-radius:20px;background:var(--bg);font-size:16px;line-height:1.5}
+#does{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#does>*{display:inline-flex;align-items:center;height:44px;padding:0 20px;border-radius:22px;font-size:16px;font-weight:600;text-decoration:none;background:var(--bg);color:var(--ink)}
+#does>:first-child{background:var(--ink);color:var(--card)}
+#by{margin:22px 0 0;font-size:15px;color:var(--soft)}
+#by a{color:var(--ink);font-weight:600;text-decoration:underline 1px;text-underline-offset:3px}
+</style>
+<dialog id="about" aria-labelledby="name">
+  <button id="x" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+  <div id="body">
+    <div id="top">
+      <canvas id="mark" role="img" aria-label="The images as dots in the color cylinder"></canvas>
+      <div><h2 id="name">Matisse</h2><p>Version 1.0</p></div>
+    </div>
+    <dl id="facts">
+      <dt>Images</dt><dd>600 in 6 collections</dd>
+      <dt>Sources</dt><dd>OpenBSD developers, the Hermitage, NASA and 5 more</dd>
+      <dt>Color space</dt><dd>OKLab</dd>
+      <dt>Palettes view</dt><dd>Sliced Wasserstein distance and t-SNE</dd>
+      <dt>Videos</dt><dd>Up to 240 frames each</dd>
+      <dt>Made with</dt><dd>JavaScript, WebGL and three.js</dd>
+      <dt>Last update</dt><dd>2026/12/28</dd>
+    </dl>
+    <p id="explain" hidden>Matisse measures the color of every pixel it samples from an image and finds the median hue, colorfulness and lightness. The hue sets the dot’s angle, the colorfulness its distance from the center, and the lightness its height. Colorful pixels count more toward the hue, because grey ones have none. In a video, each frame gets its own dot. Files you add are read in your browser and never uploaded.</p>
+    <div id="does"><button id="explains" aria-expanded="false" aria-controls="explain">How it works</button><a href="https://github.com/agomezvasq/matisse" target="_blank" rel="noopener">View the code</a></div>
+    <p id="by">Photos and videos as dots, arranged by color. By <a href="https://byandr.es" target="_blank" rel="noopener">Andrés Gómez</a>.</p>
+  </div>
+</dialog>
 <div id="drop" hidden>Drop photos or a video</div>
 <div id="say" role="status">Loading photos</div>
 
@@ -243,6 +291,13 @@ const reach = C => R * Math.sqrt(C / .13);            // stretches the crowded, 
 const place = (h, C, L) => [reach(C) * Math.cos(h * RAD), (L - .5) * H, -reach(C) * Math.sin(h * RAD)];
 
 const quad = new THREE.PlaneGeometry(1, 1), ground = {value: new THREE.Color()}, edge = {value: new THREE.Color()};
+const dotMaterial = ground => new THREE.ShaderMaterial({alphaToCoverage: true, uniforms: {ground, edge},
+    vertexShader: `attribute vec3 at, tint; attribute float size; varying vec2 v; varying vec3 c;
+      void main(){ v = position.xy * 2.; c = tint; vec4 p = viewMatrix * vec4(at, 1.); p.xy += position.xy * size; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 ground, edge; varying vec2 v; varying vec3 c;
+      void main(){ float d = length(v), w = fwidth(d); float a = 1. - smoothstep(1. - w, 1., d); if (a < .01) discard;
+      vec3 rim = mix(edge, ground, smoothstep(.1, .2, distance(c, ground)));
+      gl_FragColor = vec4(mix(c, rim, smoothstep(.9 - w, .9, d)), a); }`});
 // Every photo is one flat dot. A dot close to the background color gets a grey outline so it stays visible.
 function addPage(source) {
   const geo = new THREE.InstancedBufferGeometry();
@@ -250,13 +305,7 @@ function addPage(source) {
   const n = PER * PER, attr = (name, size) => geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size));
   attr('at', 3); attr('size', 1); attr('tint', 3);
   geo.instanceCount = 0;
-  const mat = new THREE.ShaderMaterial({alphaToCoverage: true, uniforms: {ground, edge},
-    vertexShader: `attribute vec3 at, tint; attribute float size; varying vec2 v; varying vec3 c;
-      void main(){ v = position.xy * 2.; c = tint; vec4 p = viewMatrix * vec4(at, 1.); p.xy += position.xy * size; gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `uniform vec3 ground, edge; varying vec2 v; varying vec3 c;
-      void main(){ float d = length(v), w = fwidth(d); float a = 1. - smoothstep(1. - w, 1., d); if (a < .01) discard;
-      vec3 rim = mix(edge, ground, smoothstep(.1, .2, distance(c, ground)));
-      gl_FragColor = vec4(mix(c, rim, smoothstep(.9 - w, .9, d)), a); }`});
+  const mat = dotMaterial(ground);
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh);
   const page = {source, ctx: source.getContext('2d', {willReadFrequently: true}), geo, mesh, count: 0};
   pages.push(page); return page;
@@ -541,6 +590,7 @@ function draw(now) {
   axis.visible = view === 'cylinder';
   if (burst) { burst.t = Math.min(1, burst.t + dt / 1.8); const u = burst.pts.material.uniforms; u.t.value = burst.t; u.k.value = gl.domElement.height / 2 / Math.tan(cam.fov / 2 * RAD); }
   filmTick(quick);
+  if ($('about').open) drawMark(now);
   gl.render(scene, cam);
 }
 
@@ -757,6 +807,7 @@ $('sets').onchange = async e => {
 };
 $('close').onclick = () => select(null); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
 addEventListener('keydown', e => {
+  if ($('about').open) return;
   if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Escape' && e.target.closest?.('#sets'))) return;
   if (vid.on && vid.ready && !e.target.matches?.('input')) {
     if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); return playPause(); }
@@ -777,6 +828,37 @@ addEventListener('resize', resize);
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (TEXT[v] && v !== view) setView(v); });
 new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
+
+/* ---------- About: a dialog with a small live copy of the cylinder ---------- */
+const about = $('about'), mark = {scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(42, 1, .1, 200), ground: {value: new THREE.Color()}, count: -1, dots: null};
+mark.scene.add(new THREE.Mesh(frame.children[0].geometry, frame.children[0].material), new THREE.Mesh(axis.geometry, axis.material));
+function fillMark() {
+  let list = photos.filter(p => p.set !== 'video' && on.has(p.set)); if (!list.length) list = photos.filter(p => p.set !== 'video');
+  if (mark.dots) { mark.scene.remove(mark.dots); mark.dots.geometry.dispose(); mark.dots.material.dispose(); }
+  const n = list.length, geo = new THREE.InstancedBufferGeometry(), set = (k, a, size) => geo.setAttribute(k, new THREE.InstancedBufferAttribute(Float32Array.from(a), size));
+  geo.setIndex(quad.index.clone()); geo.setAttribute('position', quad.attributes.position.clone());
+  set('at', list.flatMap(p => place(p[mode], p.C, p.L)), 3); set('tint', list.flatMap(dotColor), 3); set('size', list.map(() => .8), 1);
+  geo.instanceCount = n; mark.dots = new THREE.Mesh(geo, dotMaterial(mark.ground)); mark.dots.frustumCulled = false; mark.scene.add(mark.dots); mark.count = photos.length;
+}
+// Drawn in a corner of the main canvas and copied out, just before the full view covers it.
+function drawMark(now) {
+  if (mark.count !== photos.length) fillMark();
+  const c = $('mark'), px = Math.round(200 * gl.getPixelRatio()), turn = calm ? .5 : .5 + now / 9000;
+  if (c.width !== px) c.width = c.height = px;
+  mark.cam.position.setFromSphericalCoords(38, 1.02, turn); mark.cam.lookAt(0, 0, 0);
+  mark.ground.value.set(getComputedStyle(about).backgroundColor); gl.setClearColor(mark.ground.value);
+  gl.setViewport(0, 0, 200, 200); gl.setScissor(0, 0, 200, 200); gl.setScissorTest(true);
+  gl.render(mark.scene, mark.cam); c.getContext('2d').drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, px, px);
+  gl.setScissorTest(false); gl.setViewport(0, 0, innerWidth, innerHeight); gl.setClearColor(ground.value);
+}
+let back = null, outside = false;
+const beyond = e => { const b = about.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
+$('info').onclick = () => { back = document.activeElement; mark.count = -1; about.showModal(); $('body').scrollTop = 0; $('x').focus(); };
+$('x').onclick = () => about.close();
+about.addEventListener('pointerdown', e => outside = beyond(e));
+about.addEventListener('click', e => { if (outside && e.target === about && beyond(e)) about.close(); });
+about.addEventListener('close', () => { if (back?.isConnected) back.focus(); });
+$('explains').onclick = () => { const open = $('explain').hidden; $('explain').hidden = !open; $('explains').setAttribute('aria-expanded', open); if (open) $('does').scrollIntoView({block: 'nearest'}); };
 
 /* ---------- Collections: one folder each, listed in collections.json ---------- */
 let sets = [];
