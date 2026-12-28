@@ -1,6 +1,6 @@
 # Matisse
 
-See photos and videos as dots, arranged by color. **[Try it](https://byandr.es/matisse/)**
+See photos and videos as dots, arranged by color.
 
 Each photo becomes one dot in a color space: its angle is the photo's median hue, its distance from the center is how colorful the photo is, and its height is how light it is. A video becomes a path, with one dot per frame, or a live cloud of the pixels on screen.
 
