@@ -1,0 +1,8 @@
+[
+{"id": "landscapes", "name": "Landscapes", "count": 245, "license": "CC BY 4.0", "sources": [["OpenBSD developers", "https://github.com/marcespie/openbsd-backgrounds"]]},
+{"id": "paintings", "name": "Paintings", "count": 78, "license": "public domain", "sources": [["Hermitage Museum paintings", "https://github.com/pmilovanov/hermitage-art"]]},
+{"id": "plants", "name": "Plants", "count": 136, "license": "CC BY 4.0", "sources": [["AndreyWinz", "https://github.com/AndreyWinz/macro-flora-archive"], ["Shail Shetye", "https://github.com/shetyeshail/photos_nat_arboretum_2019"]]},
+{"id": "food", "name": "Japanese food", "count": 70, "license": "CC BY 4.0", "sources": [["RuinDig/Yuki Uchida", "https://github.com/RuinDig"]]},
+{"id": "cities", "name": "Cities", "count": 41, "license": "CC BY 4.0", "sources": [["Shail Shetye", "https://github.com/shetyeshail/photos_CHI"], ["Marc David Vardai", "https://github.com/vardai/Photography"]]},
+{"id": "space", "name": "Space", "count": 30, "license": "public domain", "sources": [["NASA", "https://github.com/JadenMajid/artemis-ii-wallpapers"], ["Leonardo Uieda", "https://github.com/leouieda/landsat-wallpapers"]]}
+]

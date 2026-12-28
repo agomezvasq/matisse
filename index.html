@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matisse</title>
+<meta name="claude:search" content="An interactive 3D canvas that shows photos as colored dots. Each dot is colored by one photo's hue at full strength, or by its true median color, and sits at its median hue, colorfulness and lightness inside a color cylinder, with a flat color wheel and a palette similarity map as other views. People orbit and zoom, tap a dot to open its photo and burst it into its own pixels, and switch between collections of landscapes, paintings, plants, food, cities and space, and drop in their own photos. They can also open one video: its frames become dots joined in time order, or its pixels move through the color space as it plays. Also called a photo color cloud, movie barcode, color-sorted gallery or image map.">
+<meta name="description" content="Photos and videos as dots, arranged by color in 2D and 3D.">
+<link rel="canonical" href="https://byandr.es/matisse/">
+<meta property="og:title" content="Matisse">
+<meta property="og:description" content="Photos and videos as dots, arranged by color in 2D and 3D.">
+<meta property="og:url" content="https://byandr.es/matisse/">
+<meta property="og:image" content="https://byandr.es/matisse/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
+<style>
+/* The interface has no color of its own, so every color on screen comes from a photo. */
+:root{color-scheme:light dark;--bg:light-dark(#e6e6e6,#191919);--ink:light-dark(#141414,#f2f2f2);--soft:light-dark(#4c4c4c,#b4b4b4);--card:light-dark(#fafafa,#262626);--line:light-dark(#c4c4c4,#444)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 16px;border-radius:8px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+header{position:fixed;inset:0 0 auto;padding:16px 20px;display:flex;gap:16px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+header>*{pointer-events:auto}
+header div:first-child{pointer-events:none}
+h1{margin:0;font-size:clamp(26px,4vw,36px);line-height:1.05;font-weight:700;letter-spacing:-.02em}
+#how{margin:6px 0 0;max-width:36ch;font-size:15px;color:var(--soft)}
+.acts{display:flex;gap:8px;flex:none}
+@media(max-width:620px){.acts{flex-direction:column;align-items:flex-end}}
+.main{background:var(--ink);color:var(--bg);font-weight:500}
+.second{background:var(--card);font-weight:500}
+#sets,#vids{position:fixed;top:72px;right:20px;width:340px;max-height:calc(100% - 230px);overflow:auto;background:var(--card);border-radius:12px;padding:8px 16px 14px;z-index:2}
+#vids{padding:16px;display:grid;gap:10px}#vids p{margin:0;font-size:14px;color:var(--soft)}#vids .second{background:var(--bg)}
+#sets label{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:500;cursor:pointer}
+#sets input{width:20px;height:20px;margin:0;accent-color:var(--ink);flex:none}
+#sets label span{margin-left:auto;color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
+#sets p{margin:-6px 0 6px 32px;font-size:13px;color:var(--soft)}
+#sets .foot{margin:10px 0 0;border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:620px){#sets,#vids{left:12px;right:12px;top:174px;width:auto;max-height:calc(100% - 300px)}}
+#say{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--card);padding:12px 18px;border-radius:8px;font-weight:500;max-width:calc(100% - 32px);text-align:center}
+#say.low{top:auto;bottom:128px;transform:translateX(-50%);white-space:nowrap}
+#drop{position:fixed;inset:12px;border:3px dashed var(--ink);border-radius:16px;display:grid;place-items:center;font-size:28px;font-weight:700;background:color-mix(in srgb,var(--bg) 80%,transparent);pointer-events:none}
+</style>
+<canvas id="stage" role="img" aria-label="Photos as colored dots, arranged by color. Drag to move around, tap a dot to open its photo."></canvas>
+<header>
+  <div><h1>Matisse</h1><p id="how">Each dot is a photo. Angle is hue, distance from the center is colorfulness, height is lightness.</p></div>
+  <div class="acts">
+    <button class="main" id="add">Add photos</button>
+    <button class="second" id="video" aria-expanded="false" aria-controls="vids">Video</button>
+    <button class="second" id="pick" aria-expanded="false" aria-controls="sets">Collections</button>
+    <input type="file" id="files" accept="image/*" multiple hidden>
+    <input type="file" id="clip" accept="video/*" hidden>
+  </div>
+</header>
+
+<style>
+footer{position:fixed;inset:auto 0 0;padding:0 20px 14px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;pointer-events:none}
+footer>*{pointer-events:auto}
+.opts{display:flex;gap:10px}
+@media(max-width:960px){.seg span{display:none}}
+.seg{display:flex;background:var(--card);border-radius:10px;padding:3px}
+.seg button{min-height:44px;padding:0 14px;font-weight:500;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+a{color:inherit}
+@media(max-width:620px){header{padding:14px 16px}footer{padding:0 16px 10px;justify-content:center}#how{font-size:14px}.seg button{padding:0 12px;font-size:15px}}
+</style>
+<footer>
+  <div class="seg" id="views" role="group" aria-label="Layout">
+    <button data-v="cylinder" aria-pressed="true">Cylinder</button><button data-v="wheel" aria-pressed="false">Wheel</button><button data-v="palettes" aria-pressed="false">Palettes</button>
+  </div>
+  <div class="opts">
+    <div class="seg" id="modes" role="group" aria-label="How each photo's hue is chosen">
+      <button data-m="median" aria-pressed="true">Median<span> hue</span></button><button data-m="peak" aria-pressed="false">Peak<span> hue</span></button>
+    </div>
+    <div class="seg" id="tones" role="group" aria-label="How dots are colored">
+      <button data-t="vivid" aria-pressed="true">Vivid<span> color</span></button><button data-t="true" aria-pressed="false">True<span> color</span></button>
+    </div>
+  </div>
+</footer>
+
+<style>
+#panel{position:fixed;right:20px;top:50%;transform:translateY(-50%);width:320px;max-height:calc(100% - 250px);overflow:auto;background:var(--card);border-radius:12px;padding:12px}
+#pic,#film{display:block;width:100%;max-height:230px;object-fit:contain;background:var(--bg);border-radius:6px}
+#who{margin:8px 0 0;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+#hist{display:block;width:100%;height:84px;margin-top:8px}
+#hist text{font-size:13px;fill:var(--ink)}
+dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:8px 0 0;font-size:15px}
+dt{color:var(--soft)}dd{margin:0;font-weight:500;font-variant-numeric:tabular-nums}
+.nav{display:flex;justify-content:space-between;margin-top:6px}
+.nav button{padding:0 12px;font-weight:500}
+#reel{margin-top:8px}#reel .nav{align-items:center;gap:6px}#reel .seg{background:var(--bg)}#reel #play{min-width:68px;padding:0 8px}#reel #shut{padding:0 8px}
+#line{position:relative;height:44px;border-radius:6px;overflow:hidden;background:var(--bg)}
+#strip{display:block;width:100%;height:100%;image-rendering:pixelated}
+#seek{position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:44px;background:var(--ink);border:1px solid var(--bg)}
+#seek::-moz-range-thumb{width:3px;height:44px;border-radius:0;background:var(--ink);border:1px solid var(--bg)}
+#seek:focus-visible{outline-offset:-2px}
+@media(max-width:620px){
+#panel{left:12px;right:12px;width:auto;top:auto;bottom:124px;transform:none;max-height:44%;display:grid;grid-template-columns:38% 1fr;gap:0 12px;padding:10px}
+#pic,#film{height:100%;max-height:130px;grid-row:1/3}#who{margin:0;font-size:13px}#hist{height:72px;margin:0}dl{grid-column:1/-1;margin-top:6px;font-size:14px}.nav,#reel{grid-column:1/-1;margin:0}#reel{margin-top:6px}#reel .nav{margin-top:6px}.film dl{display:none}}
+</style>
+<section id="sets" hidden aria-label="Collections"></section>
+<section id="vids" hidden aria-label="Video">
+  <button class="main" id="choose">Choose a video</button>
+  <button class="second" id="sample">Try a sunset timelapse</button>
+  <p>Every frame becomes a dot. Your video stays in this browser.</p>
+</section>
+<section id="panel" hidden aria-label="Selected photo">
+  <video id="film" muted playsinline loop preload="auto" hidden></video>
+  <canvas id="pic" role="img"></canvas>
+  <p id="who"></p>
+  <svg id="hist" role="img" aria-label="How much of the photo has each hue"></svg>
+  <dl id="nums"></dl>
+  <div class="nav" id="turn"><button id="prev">Previous</button><button id="next">Next</button><button id="close">Close</button></div>
+  <div id="reel" hidden>
+    <div id="line"><canvas id="strip" height="1"></canvas><input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position in the video"></div>
+    <div class="nav"><button id="play">Play</button>
+      <div class="seg" id="grain" role="group" aria-label="What each dot is"><button data-g="frames" aria-pressed="true">Frames</button><button data-g="pixels" aria-pressed="false">Pixels</button></div>
+      <button id="shut">Close</button></div>
+  </div>
+</section>
+<div id="drop" hidden>Drop photos or a video</div>
+<div id="say" role="status">Loading photos</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2, RAD = Math.PI / 180;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pause = () => new Promise(r => setTimeout(r));
+
+/* ---------- Color: sRGB to OKLab and back ---------- */
+const LIN = Float32Array.from({length: 256}, (_, i) => { const c = i / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+function oklab(r, g, b, out, i) {
+  r = LIN[r]; g = LIN[g]; b = LIN[b];
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b),
+        m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b),
+        s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  out[i] = .2104542553 * l + .793617785 * m - .0040720468 * s;
+  out[i + 1] = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s;
+  out[i + 2] = .0259040371 * l + .7827717662 * m - .808675766 * s;
+}
+function toRgb(L, C, deg) {
+  const a = C * Math.cos(deg * RAD), b = C * Math.sin(deg * RAD);
+  const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s]
+    .map(c => { c = Math.min(1, Math.max(0, c)); return c <= .0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - .055; });
+}
+// The most saturated color a screen can show for each hue, found by walking the
+// edges of the RGB cube (red, yellow, green, cyan, blue, magenta).
+const VIVID = (() => {
+  const all = [], lab = [0, 0, 0];
+  for (let i = 0; i < 1530; i++) {
+    const k = i / 255, c = [5, 3, 1].map(o => Math.round(255 * Math.min(1, Math.max(0, Math.abs((k + o) % 6 - 3) - 1))));
+    oklab(...c, lab, 0); all.push([(Math.atan2(lab[2], lab[1]) / RAD + 360) % 360, c.map(x => x / 255)]);
+  }
+  return Array.from({length: 360}, (_, h) => {
+    let best = 999, rgb;
+    for (const [a, c] of all) { const d = Math.abs(a - h), e = Math.min(d, 360 - d); if (e < best) { best = e; rgb = c; } }
+    return rgb;
+  });
+})();
+const vivid = h => VIVID[Math.round(h) % 360];
+// Vivid: the photo's hue at full strength, though photos with almost no color stay grey.
+// True: the photo's median color as it is.
+function dotColor(p) {
+  if (tone === 'true') return toRgb(p.L, p.C, p[mode]);
+  const k = Math.min(1, Math.max(0, (p.C - .004) / .008)), grey = toRgb(p.L, 0, 0);
+  return vivid(p[mode]).map((c, i) => grey[i] + (c - grey[i]) * k);
+}
+const wheelColor = h => tone === 'true' ? toRgb(.72, .13, h) : vivid(h);
+const css = h => `rgb(${wheelColor(h).map(c => Math.round(c * 255)).join()})`;
+
+/* ---------- One photo's color ---------- */
+// Hue is an angle, so the median is the angle with the least total distance around
+// the circle to every pixel. Pixels count by their chroma: grey ones have no real hue.
+function circularMedian(w) {
+  const n = w.length; let best = Infinity, at = 0;
+  for (let c = 0; c < n; c++) {
+    let sum = 0;
+    for (let j = 0; j < n; j++) { const d = Math.abs(c - j); sum += w[j] * (d > n / 2 ? n - d : d); }
+    if (sum < best - 1e-9) { best = sum; at = c; }
+  }
+  return at;
+}
+function peakHue(w) {
+  let best = -1, at = 0;
+  for (let c = 0; c < 360; c++) {
+    let sum = 0;
+    for (let k = -24; k <= 24; k++) sum += w[(c + k + 360) % 360] * Math.exp(-(k * k) / 128);
+    if (sum > best) { best = sum; at = c; }
+  }
+  return at;
+}
+const middle = a => a.sort()[a.length >> 1];
+function analyze({data, width, height}) {
+  const step = Math.max(1, Math.sqrt(width * height / 4096)), lab = [], px = [0, 0, 0];
+  for (let y = step / 2; y < height; y += step) for (let x = step / 2; x < width; x += step) {
+    const i = ((y | 0) * width + (x | 0)) * 4;
+    oklab(data[i], data[i + 1], data[i + 2], px, 0); lab.push(...px);
+  }
+  const n = lab.length / 3, L = new Float32Array(n), C = new Float32Array(n), hues = new Float32Array(360);
+  for (let i = 0; i < n; i++) {
+    const a = lab[i * 3 + 1], b = lab[i * 3 + 2];
+    L[i] = lab[i * 3]; C[i] = Math.hypot(a, b);
+    hues[Math.floor((Math.atan2(b, a) / RAD + 360) % 360)] += C[i];
+  }
+  return {lab: Float32Array.from(lab), hues, median: circularMedian(hues), peak: peakHue(hues), L: middle(L), C: middle(C)};
+}
+
+/* ---------- Photos live in square texture sheets ---------- */
+const CELL = 192, PER = 16, PAGE = CELL * PER;
+const photos = [], pages = [];
+let view = 'cylinder', mode = 'median', tone = 'vivid', picked = null;
+const on = new Set();                                 // ids of the collections on screen
+const vid = {on: false, ready: false, pixels: false, run: 0, frames: [], cur: null, name: '', url: '', seen: -1};
+const shown = () => vid.on ? [...vid.frames] : photos.filter(p => on.has(p.set));
+let ids = 0;
+
+/* ---------- Scene ---------- */
+const canvas = $('stage');
+const gl = new THREE.WebGLRenderer({canvas, antialias: true, context: canvas.getContext('webgl2', {alpha: false, antialias: true}) || undefined});
+gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 400);
+const orbit = new THREE.OrbitControls(cam, canvas);
+Object.assign(orbit, {enableDamping: !calm, dampingFactor: .08, minDistance: 3, maxDistance: 110, autoRotate: !calm, autoRotateSpeed: .5, screenSpacePanning: true});
+cam.position.set(0, 9, 40);
+
+const R = 10, H = 13;
+const reach = C => R * Math.sqrt(C / .13);            // stretches the crowded, muted middle
+const place = (h, C, L) => [reach(C) * Math.cos(h * RAD), (L - .5) * H, -reach(C) * Math.sin(h * RAD)];
+
+const quad = new THREE.PlaneGeometry(1, 1), ground = {value: new THREE.Color()}, edge = {value: new THREE.Color()};
+// Every photo is one flat dot. A dot close to the background color gets a grey outline so it stays visible.
+function addPage(source) {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = quad.index; geo.attributes.position = quad.attributes.position;
+  const n = PER * PER, attr = (name, size) => geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size));
+  attr('at', 3); attr('size', 1); attr('tint', 3);
+  geo.instanceCount = 0;
+  const mat = new THREE.ShaderMaterial({alphaToCoverage: true, uniforms: {ground, edge},
+    vertexShader: `attribute vec3 at, tint; attribute float size; varying vec2 v; varying vec3 c;
+      void main(){ v = position.xy * 2.; c = tint; vec4 p = viewMatrix * vec4(at, 1.); p.xy += position.xy * size; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform vec3 ground, edge; varying vec2 v; varying vec3 c;
+      void main(){ float d = length(v), w = fwidth(d); float a = 1. - smoothstep(1. - w, 1., d); if (a < .01) discard;
+      vec3 rim = mix(edge, ground, smoothstep(.1, .2, distance(c, ground)));
+      gl_FragColor = vec4(mix(c, rim, smoothstep(.9 - w, .9, d)), a); }`});
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh);
+  const page = {source, ctx: source.getContext('2d', {willReadFrequently: true}), geo, mesh, count: 0};
+  pages.push(page); return page;
+}
+function addPhoto(page, w, h, extra) {
+  const slot = page.count++, x = extra.set === 'video' ? 0 : slot % PER * CELL + 2, y = extra.set === 'video' ? 0 : (slot / PER | 0) * CELL + 2;
+  page.geo.instanceCount = page.count;
+  const p = {id: ids++, page, slot, x, y, w, h, aspect: w / h, pos: [0, 0, 0], scale: 0, ...extra, ...analyze(page.ctx.getImageData(x, y, w, h))};
+  p.pos = place(p[mode], p.C, p.L); p.tint = dotColor(p); photos.push(p); return p;
+}
+
+/* Hue ring and grey axis: the frame of the color space */
+const frame = new THREE.Group(); scene.add(frame);
+{
+  const strip = (n, point, color) => {
+    const pos = [], col = [], idx = [];
+    for (let i = 0; i <= n; i++) { for (const p of point(i / n)) { pos.push(...p); col.push(...color(i / n)); } if (i < n) idx.push(i*2, i*2+1, i*2+2, i*2+1, i*2+3, i*2+2); }
+    const g = new THREE.BufferGeometry(); g.setIndex(idx);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}));
+  };
+  frame.add(strip(360, t => [12.6, 13].map(r => [r * Math.cos(t * TAU), 0, -r * Math.sin(t * TAU)]), t => wheelColor(t * 360)));
+}
+function paintRing() {
+  const c = frame.children[0].geometry.attributes.color;
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, ...wheelColor((i >> 1) % 360));
+  c.needsUpdate = true;
+}
+const axis = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, H, 8, 24), new THREE.MeshBasicMaterial({vertexColors: true}));
+{
+  const y = axis.geometry.attributes.position, c = [];
+  for (let i = 0; i < y.count; i++) c.push(...toRgb(y.getY(i) / H + .5, 0, 0));
+  axis.geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); scene.add(axis);
+}
+
+/* ---------- Layouts ---------- */
+// Pushes overlapping photos apart while pulling each back toward its true color.
+function relax(pts, home, gap, rounds) {
+  const n = pts.length;
+  for (let k = 0; k < rounds; k++) {
+    const pull = .06 * (1 - k / rounds);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = pts[i], b = pts[j];
+      let x = (b[0] - a[0]) / gap[0], y = gap[1] ? (b[1] - a[1]) / gap[1] : 0, z = (b[2] - a[2]) / gap[2];
+      let d = x * x + y * y + z * z; if (d >= 1) continue;
+      if (d < 1e-8) { x = Math.cos(i * 2.4) * .01; z = Math.sin(i * 2.4) * .01; d = 1e-4; }
+      d = Math.sqrt(d); const f = (1 - d) / d * .4;
+      a[0] -= x * f * gap[0]; b[0] += x * f * gap[0]; a[1] -= y * f * gap[1]; b[1] += y * f * gap[1]; a[2] -= z * f * gap[2]; b[2] += z * f * gap[2];
+    }
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) pts[i][c] += (home[i][c] - pts[i][c]) * pull;
+  }
+  return pts;
+}
+
+// Sliced Wasserstein: project a photo's pixels on many directions and keep the sorted
+// quantiles. Plain distance between these vectors is then the distance between palettes.
+const DIRS = Array.from({length: 24}, (_, i) => { const z = 1 - (i + .5) / 24, r = Math.sqrt(1 - z * z), t = i * 2.39996; return [z, r * Math.cos(t), r * Math.sin(t)]; });
+const Q = 16;
+function palette(p) {
+  if (p.vec) return p.vec;
+  const n = p.lab.length / 3, m = Math.min(n, 768), vec = new Float32Array(DIRS.length * Q), row = new Float32Array(m);
+  DIRS.forEach((d, k) => {
+    for (let i = 0; i < m; i++) { const j = (i * n / m | 0) * 3; row[i] = p.lab[j] * d[0] + 2 * (p.lab[j + 1] * d[1] + p.lab[j + 2] * d[2]); }
+    row.sort();
+    for (let q = 0; q < Q; q++) vec[k * Q + q] = row[((q + .5) / Q * m) | 0];
+  });
+  return p.vec = vec;
+}
+const gapSq = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return s / a.length; };
+
+// Exact t-SNE, started from the two main axes of the palette vectors.
+async function embed(list) {
+  const n = list.length, V = [];
+  for (let i = 0; i < n; i++) { V.push(palette(list[i])); if (i % 40 === 39) await pause(); }
+  if (n < 5) return list.map((_, i) => [Math.cos(i / n * TAU), Math.sin(i / n * TAU)]);
+  const dim = V[0].length, mean = new Float32Array(dim);
+  V.forEach(v => v.forEach((x, k) => mean[k] += x / n));
+  const axes = [];
+  for (let a = 0; a < 2; a++) {
+    let u = Float32Array.from({length: dim}, (_, k) => Math.sin(k * (a + 1) + 1));
+    for (let it = 0; it < 30; it++) {
+      const next = new Float32Array(dim);
+      for (const v of V) { let s = 0; for (let k = 0; k < dim; k++) s += (v[k] - mean[k]) * u[k]; for (let k = 0; k < dim; k++) next[k] += s * (v[k] - mean[k]); }
+      for (const o of axes) { let s = 0; for (let k = 0; k < dim; k++) s += next[k] * o[k]; for (let k = 0; k < dim; k++) next[k] -= s * o[k]; }
+      const len = Math.hypot(...next) || 1; u = next.map(x => x / len);
+    }
+    axes.push(u);
+  }
+  const Y = V.map(v => axes.map(u => { let s = 0; for (let k = 0; k < dim; k++) s += (v[k] - mean[k]) * u[k]; return s; }));
+  const sd = Math.sqrt(Y.reduce((s, y) => s + y[0] * y[0], 0) / n) || 1;
+  Y.forEach(y => { y[0] *= .01 / sd; y[1] *= .01 / sd; });
+  const D = new Float32Array(n * n), P = new Float32Array(n * n), want = Math.log(Math.min(18, (n - 1) / 3));
+  for (let i = 0; i < n; i++) { for (let j = i + 1; j < n; j++) D[i * n + j] = D[j * n + i] = gapSq(V[i], V[j]) * 1e3; if (i % 60 === 59) await pause(); }
+  for (let i = 0; i < n; i++) {
+    let lo = 0, hi = Infinity, beta = 1, row;
+    for (let t = 0; t < 50; t++) {
+      row = new Float32Array(n); let sum = 0, e = 0;
+      for (let j = 0; j < n; j++) if (j !== i) { row[j] = Math.exp(-D[i * n + j] * beta); sum += row[j]; e += D[i * n + j] * row[j]; }
+      const ent = sum ? Math.log(sum) + beta * e / sum : 0;
+      if (Math.abs(ent - want) < 1e-3) break;
+      if (ent > want) { lo = beta; beta = hi === Infinity ? beta * 2 : (beta + hi) / 2; } else { hi = beta; beta = (beta + lo) / 2; }
+    }
+    const sum = row.reduce((a, b) => a + b, 0) || 1;
+    for (let j = 0; j < n; j++) { P[i * n + j] += row[j] / sum / (2 * n); P[j * n + i] += row[j] / sum / (2 * n); }
+  }
+  const vel = Y.map(() => [0, 0]), W = new Float32Array(n * n), rounds = n > 900 ? 220 : 450, rate = Math.max(10, n / 6);
+  let clock = performance.now();
+  for (let it = 0; it < rounds; it++) {
+    let Z = 0; const boost = it < 100 ? 8 : 1, keep = it < 100 ? .5 : .8;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = Y[i][0] - Y[j][0], b = Y[i][1] - Y[j][1], w = 1 / (1 + a * a + b * b); W[i * n + j] = w; Z += 2 * w; }
+    const G = Y.map(() => [0, 0]);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const w = W[i * n + j], f = 4 * (boost * P[i * n + j] - w / Z) * w, a = f * (Y[i][0] - Y[j][0]), b = f * (Y[i][1] - Y[j][1]);
+      G[i][0] += a; G[i][1] += b; G[j][0] -= a; G[j][1] -= b;
+    }
+    for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) { vel[i][c] = keep * vel[i][c] - rate * G[i][c]; Y[i][c] += vel[i][c]; }
+    if (performance.now() - clock > 14) { await pause(); clock = performance.now(); }
+  }
+  for (let c = 0; c < 2; c++) { const m = Y.reduce((s, y) => s + y[c], 0) / n; Y.forEach(y => y[c] -= m); }
+  const far = Y.map(y => Math.hypot(...y)).sort((a, b) => a - b)[Math.floor(n * .95)] || 1;
+  return Y.map(y => [y[0] / far, y[1] / far]);
+}
+
+let run = 0, tile = 1, mapFor = '';
+async function layout() {
+  const me = ++run, list = shown(), n = list.length;
+  tile = vid.on ? .3 : Math.min(.7, Math.max(n > 1200 ? .2 : .36, 6.6 / Math.sqrt(n || 1)));
+  let to;
+  if (view === 'palettes') {
+    const key = list.map(p => p.id).join();
+    if (mapFor !== key) {
+      say('Comparing palettes', true); await pause();
+      const Y = await embed(list); if (me !== run) return;
+      list.forEach((p, i) => p.map = Y[i]); mapFor = key; say('');
+    }
+    const home = list.map(p => [p.map[0] * 10.5, 0, p.map[1] * 10.5]);
+    to = relax(home.map(h => [...h]), home, [tile, 0, tile], 90);
+  } else {
+    const flat = view === 'wheel', home = list.map(p => { const q = place(p[mode], p.C, p.L); if (flat) q[1] = 0; return q; });
+    // A video keeps its exact positions: its frames overlap into a path.
+    to = vid.on ? home : relax(home.map(h => [...h]), home, [tile, flat ? 0 : tile, tile], flat ? 110 : 50);
+  }
+  if (me !== run) return;
+  const goal = new Map(list.map((p, i) => [p, to[i]]));
+  photos.forEach(p => { p.from = [...p.pos]; p.to = goal.get(p) || p.pos; p.on = goal.has(p); p.hue = dotColor(p); });
+  move = 0; focus();
+}
+
+/* ---------- Selecting, and the pixel burst ---------- */
+let near = new Set(), burst = null;
+function focus() {
+  near = new Set();
+  if (picked && view === 'palettes') {
+    const v = palette(picked);
+    near = new Set(shown().filter(p => p !== picked).map(p => [gapSq(v, palette(p)), p]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1]));
+  }
+}
+function sizeOf(p) {
+  if (!p.on || vid.on && vid.pixels) return 0;
+  if (vid.on) return p === vid.cur ? tile * 2.4 : tile;
+  if (!picked) return tile;
+  if (view === 'palettes') return p === picked ? tile * 1.6 : near.has(p) ? tile : tile * .5;
+  return p === picked ? tile : 0; // its dot stays, to show where the median falls among its pixels
+}
+function explode(p) {
+  endBurst();
+  const {data} = p.page.ctx.getImageData(p.x, p.y, p.w, p.h), n = p.w * p.h;
+  const a = new Float32Array(n * 3), b = new Float32Array(n * 3), col = new Float32Array(n * 3), wait = new Float32Array(n), lab = [0, 0, 0];
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(); cam.matrixWorld.extractBasis(right, up, out);
+  const w = 4 * Math.sqrt(p.aspect), h = 4 / Math.sqrt(p.aspect); // the dot opens into the photo first
+  for (let i = 0; i < n; i++) {
+    const u = (i % p.w + .5) / p.w - .5, v = .5 - ((i / p.w | 0) + .5) / p.h;
+    oklab(data[i * 4], data[i * 4 + 1], data[i * 4 + 2], lab, 0);
+    const j = Math.random() * .003, q = Math.random() * TAU; lab[1] += j * Math.cos(q); lab[2] += j * Math.sin(q); // hides 8-bit rounding streaks
+    const end = place(Math.atan2(lab[2], lab[1]) / RAD, Math.hypot(lab[1], lab[2]), lab[0]);
+    if (view === 'wheel') end[1] = 0;
+    ['x', 'y', 'z'].forEach((c, k) => { a[i * 3 + k] = p.pos[k] + right[c] * u * w + up[c] * v * h; b[i * 3 + k] = end[k]; col[i * 3 + k] = data[i * 4 + k] / 255; });
+    wait[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry(), set = (k, arr, s) => g.setAttribute(k, new THREE.BufferAttribute(arr, s));
+  set('position', a, 3); set('goal', b, 3); set('tint', col, 3); set('wait', wait, 1);
+  const m = new THREE.ShaderMaterial({uniforms: {t: {value: 0}, k: {value: 1}, small: {value: w / p.w * 1.3}},
+    vertexShader: `attribute vec3 goal, tint; attribute float wait; uniform float t, k, small; varying vec3 c;
+      void main(){ c = tint; float s = smoothstep(0., 1., clamp(t * 1.6 - wait * .6, 0., 1.)); vec4 p = viewMatrix * vec4(mix(position, goal, s), 1.);
+      gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, mix(small, .11, s) * k / -p.z); }`,
+    fragmentShader: `varying vec3 c; void main(){ if (length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(c, 1.); }`});
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+  burst = {pts, t: calm ? 1 : 0};
+}
+function endBurst() { if (burst) { scene.remove(burst.pts); burst.pts.geometry.dispose(); burst.pts.material.dispose(); burst = null; } }
+
+// Shows the thumbnail at once, then the sharper version when it arrives.
+const sheets = {};
+async function picture(p) {
+  const c = $('pic'), k = 640 / Math.max(p.w, p.h), show = (img, x, y, w, h) => { if (picked === p) c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, c.width, c.height); };
+  c.width = Math.round(p.w * k); c.height = Math.round(p.h * k);
+  c.setAttribute('aria-label', p.file ? p.file.name : p.cap);
+  show(p.page.source, p.x, p.y, p.w, p.h);
+  try {
+    if (p.file) { const img = await createImageBitmap(p.file, {imageOrientation: 'from-image'}); show(img, 0, 0, img.width, img.height); img.close(); return; }
+    const n = `${p.set}/${String(p.no / 9 | 0).padStart(2, '0')}.jpg`, i = p.no % 9;
+    if (!sheets[n]) { sheets[n] = new Image(); sheets[n].src = n; }
+    await sheets[n].decode(); show(sheets[n], i % 3 * 640, (i / 3 | 0) * 640, p.big[0], p.big[1]);
+  } catch {}
+}
+function histogram(p) {
+  const bins = Array.from({length: 72}, (_, i) => p.hues.slice(i * 5, i * 5 + 5).reduce((a, b) => a + b, 0)), top = Math.max(...bins) || 1;
+  const W = $('hist').clientWidth || 290, tag = (h, y, name) => `<line x1="${h / 360 * W}" x2="${h / 360 * W}" y1="18" y2="66" stroke="var(--ink)" stroke-width="1.5"/><text x="${Math.min(W - 26, Math.max(26, h / 360 * W))}" y="${y}" text-anchor="middle">${name}</text>`;
+  $('hist').setAttribute('viewBox', `0 0 ${W} 84`);
+  $('hist').innerHTML = bins.map((b, i) => `<rect x="${i * W / 72}" width="${W / 72 + .3}" y="${66 - b / top * 44}" height="${b / top * 44 + 1}" fill="${css(i * 5 + 2.5)}"/>`).join('') + tag(p.median, 13, 'Median') + tag(p.peak, 80, 'Peak');
+}
+function select(p) {
+  picked = p; focus(); endBurst(); $('panel').hidden = !p; orbit.autoRotate = false;
+  resize(); if (!p) return;
+  if (view !== 'palettes') explode(p);
+  picture(p);
+  $('who').textContent = p.file ? p.file.name : `${p.cap}, ${p.license}`;
+  histogram(p); numbers(p);
+}
+function numbers(p) {
+  $('nums').innerHTML = [['Hue', p.C < .012 ? 'almost none' : `${p[mode]}°`], ['Colorfulness', p.C.toFixed(3)], ['Lightness', Math.round(p.L * 100) + '%']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+}
+function step(by) {
+  const list = shown().sort((a, b) => a[mode] - b[mode]); if (!list.length) return;
+  select(list[(list.indexOf(picked) + by + list.length) % list.length]);
+}
+
+/* ---------- Views ---------- */
+const TEXT = {cylinder: 'Each dot is a photo. Angle is hue, distance from the center is colorfulness, height is lightness.', wheel: 'Each dot is a photo. Hue runs around the ring, more colorful toward the edge.', palettes: 'Each dot is a photo. Dots sit close when the photos share a similar mix of colors.'};
+const FILM = {cylinder: 'Each dot is a frame, joined in time order. Angle is hue, distance from the center is colorfulness, height is lightness.', wheel: 'Each dot is a frame, joined in time order. Hue runs around the ring, more colorful toward the edge.', palettes: 'Each dot is a frame, joined in time order. Frames sit close when they share a similar mix of colors.'};
+function caption() {
+  $('how').textContent = !vid.on ? TEXT[view] : !vid.pixels ? FILM[view] : 'Each dot is a pixel of the current frame, placed by its own color.';
+}
+let fly = null;
+function setView(v, jump) {
+  if (picked) select(null);
+  view = v; const flat = v !== 'cylinder';
+  if (v === 'palettes' && vid.pixels) setGrain('frames');
+  caption(); $('modes').hidden = v === 'palettes';
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  orbit.autoRotate = !flat && !calm;
+  orbit.enableRotate = !flat;
+  orbit.mouseButtons.LEFT = flat ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  orbit.touches.ONE = flat ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  const s = new THREE.Spherical().setFromVector3(cam.position.clone().sub(orbit.target));
+  if (s.theta > Math.PI) s.theta -= TAU;
+  const fit = (flat ? 14.6 : 13.6) / Math.tan(cam.fov / 2 * RAD) / Math.min(1, cam.aspect) * (vid.on && flat && innerWidth <= 620 ? 1.2 : 1); // leaves room for the video card
+  fly = {t: jump || calm ? 1 : 0, from: [s.radius, s.phi, s.theta], to: [fit, flat ? .0005 : 1.22, flat ? 0 : .5], mid: orbit.target.clone()};
+  layout();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight, phone = w <= 620, open = !$('panel').hidden;
+  gl.setSize(w, h, false); cam.aspect = w / h;
+  if (open) cam.setViewOffset(w, h, phone ? 0 : 170, phone ? h * .17 : 0, w, h); else cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+}
+function theme() { const c = getComputedStyle(document.body).backgroundColor; gl.setClearColor(c); ground.value.set(c); edge.value.set('#808080'); }
+
+/* ---------- Drawing ---------- */
+let move = 1, last = performance.now();
+const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+function draw(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (fly) {
+    fly.t = Math.min(1, fly.t + dt / 1.3); const k = ease(fly.t), [r, phi, th] = fly.from.map((a, i) => a + (fly.to[i] - a) * k);
+    orbit.target.copy(fly.mid).multiplyScalar(1 - k);
+    cam.position.setFromSphericalCoords(r, Math.max(.0005, phi), th).add(orbit.target); cam.lookAt(orbit.target);
+    if (fly.t === 1) { fly = null; orbit.update(); }
+  } else orbit.update();
+  if (move < 1) { move = calm ? 1 : Math.min(1, move + dt / 1.3); const k = ease(move); for (const p of photos) if (p.to) p.pos = p.from.map((a, i) => a + (p.to[i] - a) * k); }
+  const quick = calm ? 1 : 1 - Math.exp(-dt * 9);
+  for (const p of photos) {
+    p.scale += (sizeOf(p) - p.scale) * quick;
+    p.page.geo.attributes.at.setXYZ(p.slot, ...p.pos);
+    p.page.geo.attributes.size.setX(p.slot, p.scale);
+    if (p.hue) p.tint = p.tint.map((c, i) => c + (p.hue[i] - c) * quick);
+    p.page.geo.attributes.tint.setXYZ(p.slot, ...p.tint);
+  }
+  for (const g of pages) g.geo.attributes.tint.needsUpdate = g.geo.attributes.at.needsUpdate = g.geo.attributes.size.needsUpdate = true;
+  const showRing = view !== 'palettes';
+  frame.scale.setScalar(Math.max(.001, frame.scale.x + ((showRing ? 1 : 0) - frame.scale.x) * quick)); frame.visible = frame.scale.x > .01;
+  axis.visible = view === 'cylinder';
+  if (burst) { burst.t = Math.min(1, burst.t + dt / 1.8); const u = burst.pts.material.uniforms; u.t.value = burst.t; u.k.value = gl.domElement.height / 2 / Math.tan(cam.fov / 2 * RAD); }
+  filmTick(quick);
+  gl.render(scene, cam);
+}
+
+/* ---------- Pointer: tap picks, drag moves ---------- */
+function hit(x, y) {
+  const k = innerHeight / 2 / Math.tan(cam.fov / 2 * RAD), v = new THREE.Vector3(); let best = null, low = Infinity;
+  for (const p of photos) {
+    if (!p.on || p.scale < .02) continue;
+    v.set(...p.pos).applyMatrix4(cam.matrixWorldInverse); const d = -v.z; if (d < .1) continue;
+    v.applyMatrix4(cam.projectionMatrix);
+    const miss = Math.max(0, Math.hypot(x - (v.x + 1) / 2 * innerWidth, y - (1 - v.y) / 2 * innerHeight) - p.scale / 2 * k / d);
+    if (miss < 9 && miss * 1000 + d < low) { best = p; low = miss * 1000 + d; } // a near miss still counts, for fingers
+  }
+  return best;
+}
+let down = null, fingers = 0;
+canvas.addEventListener('pointerdown', e => { openSets(false); openVids(false); fingers++; down = fingers === 1 ? [e.clientX, e.clientY] : null; orbit.autoRotate = false; if (fly && fly.t > .5) { fly = null; } });
+addEventListener('pointercancel', () => { fingers = 0; down = null; });
+addEventListener('pointerup', e => {
+  fingers = Math.max(0, fingers - 1); if (!down) return;
+  const still = Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 7; down = null;
+  if (still) { const p = hit(e.clientX, e.clientY); if (vid.on) { if (p) seekTo(p.time); } else if (p !== picked) select(p); }
+});
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) canvas.style.cursor = hit(e.clientX, e.clientY) ? 'pointer' : ''; });
+
+/* ---------- Adding photos: they never leave the browser ---------- */
+let quiet;
+function say(text, low) { clearTimeout(quiet); $('say').textContent = text; $('say').hidden = !text; $('say').classList.toggle('low', !!low); }
+let own = null, busy = false;
+async function take(files) {
+  const clip = [...files].find(f => f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm)$/i.test(f.name));
+  if (clip) return openVideo(clip, clip.name);
+  files = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  if (!files.length || busy) return;
+  closeVideo(); busy = true; if (picked) select(null);
+  let bad = 0, fresh = 0;
+  for (let i = 0; i < files.length; i++) {
+    say(`Placing photo ${i + 1} of ${files.length}`, true);
+    try {
+      const img = await createImageBitmap(files[i], {imageOrientation: 'from-image'});
+      const k = Math.min((CELL - 4) / img.width, (CELL - 4) / img.height), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      if (!own || own.count === PER * PER) { const c = document.createElement('canvas'); c.width = c.height = PAGE; own = addPage(c); }
+      const x = own.count % PER * CELL, y = (own.count / PER | 0) * CELL;
+      own.ctx.imageSmoothingQuality = 'high'; own.ctx.fillStyle = '#fff'; own.ctx.fillRect(x + 2, y + 2, w, h);
+      own.ctx.drawImage(img, x + 2, y + 2, w, h); img.close();
+      addPhoto(own, w, h, {set: 'own', file: files[i]}); fresh++;
+      if (fresh === 1) on.add('own');
+    } catch { bad++; }
+    if (fresh && (i % 40 === 39 || i === files.length - 1)) await layout();
+    await pause();
+  }
+  busy = false; listSets();
+  if (bad) { say(`${bad} ${bad === 1 ? 'file' : 'files'} could not be read. Try JPEG, PNG or WebP.`, true); quiet = setTimeout(say, 6000, ''); } else say('');
+}
+
+/* ---------- One video: frames as dots in time order, or live pixels ---------- */
+const film = $('film'), still = document.createElement('canvas');
+const pen = still.getContext('2d', {willReadFrequently: true});
+const thread = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({vertexColors: true, transparent: true, opacity: .5}));
+thread.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PER * PER * 3), 3));
+thread.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PER * PER * 3), 3));
+thread.frustumCulled = false; thread.visible = false; scene.add(thread);
+
+// The graphics card places the pixels: each point reads its color from the current
+// frame and works out its own spot in the color space, so it keeps up with playback.
+let cloud = null;
+function makeCloud(w, h) {
+  dropCloud();
+  const n = w * h, spot = new Float32Array(n * 2), nudge = new Float32Array(n * 2), g = new THREE.BufferGeometry();
+  for (let i = 0; i < n; i++) {
+    spot[i * 2] = (i % w + .5) / w; spot[i * 2 + 1] = ((i / w | 0) + .5) / h;
+    const j = Math.random() * .003, q = Math.random() * TAU; nudge[i * 2] = j * Math.cos(q); nudge[i * 2 + 1] = j * Math.sin(q); // hides 8-bit rounding streaks
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('spot', new THREE.BufferAttribute(spot, 2)); g.setAttribute('nudge', new THREE.BufferAttribute(nudge, 2));
+  const map = new THREE.Texture(still); map.minFilter = map.magFilter = THREE.NearestFilter; map.generateMipmaps = false;
+  const m = new THREE.ShaderMaterial({uniforms: {map: {value: map}, k: {value: 1}, tall: {value: view === 'wheel' ? 0 : 1}},
+    vertexShader: `uniform sampler2D map; uniform float k, tall; attribute vec2 spot, nudge; varying vec3 c;
+      void main(){ c = texture2D(map, spot).rgb;
+      vec3 l = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c));
+      vec3 q = pow(vec3(dot(l, vec3(.4122214708, .5363325363, .0514459929)), dot(l, vec3(.2119034982, .6806995451, .1073969566)), dot(l, vec3(.0883024619, .2817188376, .6299787005))), vec3(1. / 3.));
+      float L = dot(q, vec3(.2104542553, .793617785, -.0040720468));
+      vec2 ab = vec2(dot(q, vec3(1.9779984951, -2.428592205, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.808675766))) + nudge;
+      float C = max(length(ab), 1e-5); vec2 at = ab / C * ${R.toFixed(1)} * sqrt(C / .13);
+      vec4 p = viewMatrix * vec4(at.x, (L - .5) * ${H.toFixed(1)} * tall, -at.y, 1.);
+      gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, .11 * k / -p.z); }`,
+    fragmentShader: `varying vec3 c; void main(){ if (length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(c, 1.); }`});
+  cloud = new THREE.Points(g, m); cloud.frustumCulled = false; cloud.visible = false; scene.add(cloud);
+}
+function dropCloud() { if (cloud) { scene.remove(cloud); cloud.geometry.dispose(); cloud.material.uniforms.map.value.dispose(); cloud.material.dispose(); cloud = null; } }
+
+const until = (type, ms) => new Promise((ok, no) => {
+  const end = (f, x) => { clearTimeout(t); film.removeEventListener(type, yes); film.removeEventListener('error', bad); f(x); };
+  const yes = () => end(ok), bad = () => end(no, 'error'), t = setTimeout(() => end(no, 'slow'), ms);
+  film.addEventListener(type, yes); film.addEventListener('error', bad);
+});
+async function goTo(t) { if (Math.abs(film.currentTime - t) < 1e-4 && film.readyState > 1) return; const done = until('seeked', 8000); film.currentTime = t; await done; }
+function strip(only) {
+  const c = $('strip'), x = c.getContext('2d'); 
+  vid.frames.forEach((p, i) => { if (only !== undefined && i !== only) return; x.fillStyle = `rgb(${dotColor(p).map(v => Math.round(v * 255)).join()})`; x.fillRect(i, 0, 1, 1); });
+}
+function openVids(open) { $('vids').hidden = !open; $('video').setAttribute('aria-expanded', open); }
+function setGrain(g) {
+  vid.pixels = g === 'pixels'; vid.seen = -1;
+  document.querySelectorAll('#grain button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === g));
+  if (vid.pixels && view === 'palettes') { history.replaceState(null, '', '#cylinder'); setView('cylinder'); }
+  caption();
+}
+async function openVideo(source, name) {
+  if (busy) return;
+  if (picked) select(null);
+  openSets(false); openVids(false); closeVideo(true);
+  const me = ++vid.run;
+  Object.assign(vid, {on: true, name, count: 0, url: ''});
+  document.body.classList.add('film');
+  $('add').hidden = $('pic').hidden = $('turn').hidden = true; film.hidden = $('reel').hidden = false;
+  $('panel').hidden = false; $('panel').setAttribute('aria-label', 'Video'); $('hist').innerHTML = $('nums').innerHTML = ''; $('strip').width = 1;
+  $('who').textContent = `Opening ${name}`; say(''); resize();
+  if (view === 'palettes') history.replaceState(null, '', '#cylinder');
+  setView(view === 'palettes' ? 'cylinder' : view);
+  try {
+    // The sample is fetched whole, so that seeking works on any host.
+    if (typeof source === 'string') { const res = await fetch(source); if (!res.ok) throw res.status; source = await res.blob(); if (me !== vid.run) return; }
+    vid.url = URL.createObjectURL(source);
+    const open = until('loadedmetadata', 30000); film.src = vid.url; film.load(); await open;
+    if (me !== vid.run) return;
+    if (!film.videoWidth) throw 'no picture';
+    try { await film.play(); film.pause(); } catch {}                    // iPhones decode nothing until a video has played
+    if (film.duration === Infinity) { await goTo(1e7); }                 // some recordings hide their length until the end is read
+    const long = film.duration, n = Math.min(240, Math.max(24, Math.round(long * 10)));
+    const k = 240 / Math.max(film.videoWidth, film.videoHeight), w = still.width = Math.max(1, Math.round(film.videoWidth * k)), h = still.height = Math.max(1, Math.round(film.videoHeight * k));
+    if (!isFinite(long) || !long) throw 'no length';
+    makeCloud(w, h);
+    vid.page = addPage(still); vid.count = n; $('strip').width = n; $('seek').max = long;
+    for (let i = 0; i < n; i++) {
+      const time = (i + .5) / n * long;
+      await goTo(time); if (me !== vid.run) return;
+      pen.drawImage(film, 0, 0, w, h);
+      const p = addPhoto(vid.page, w, h, {set: 'video', time});
+      if (view === 'wheel') p.pos[1] = 0;
+      p.on = view !== 'palettes'; vid.frames.push(p);
+      strip(i);
+      $('who').textContent = `${name}, reading frame ${i + 1} of ${n}`;
+      if (i % 8 === 7) await pause();
+    }
+    vid.ready = true; $('who').textContent = `${name}, ${n} frames from ${long < 60 ? Math.round(long) + ' seconds' : Math.floor(long / 60) + ' min ' + Math.round(long % 60) + ' s'}`;
+    film.currentTime = 0; layout();
+    if (!calm) film.play().catch(() => {});
+  } catch {
+    if (me !== vid.run) return;
+    closeVideo(); say('This browser could not read that video. Try an MP4 (H.264).', true); quiet = setTimeout(say, 6000, '');
+  }
+}
+function closeVideo(again) {
+  if (!vid.on) return;
+  vid.run++; film.pause(); film.removeAttribute('src'); film.load(); if (vid.url) URL.revokeObjectURL(vid.url);
+  if (vid.page) { scene.remove(vid.page.mesh); vid.page.geo.deleteAttribute('position'); vid.page.geo.index = null; vid.page.geo.dispose(); vid.page.mesh.material.dispose(); pages.splice(pages.indexOf(vid.page), 1); }
+  for (let i = photos.length; i--;) if (photos[i].set === 'video') photos.splice(i, 1);
+  dropCloud(); thread.visible = false;
+  Object.assign(vid, {on: false, ready: false, page: null, frames: [], cur: null, url: '', count: 0}); setGrain('frames');
+  document.body.classList.remove('film');
+  $('add').hidden = $('pic').hidden = $('turn').hidden = false; film.hidden = $('reel').hidden = $('panel').hidden = true; $('panel').setAttribute('aria-label', 'Selected photo');
+  if (!again) { resize(); setView(view); hint(); }
+}
+function seekTo(t) { if (vid.ready) { film.pause(); film.currentTime = t; } }
+function playPause() { if (vid.ready) film.paused ? film.play().catch(() => {}) : film.pause(); }
+function filmTick(quick) {
+  if (!vid.on) return;
+  const n = vid.frames.length, cur = vid.ready ? vid.frames[Math.min(n - 1, Math.floor(film.currentTime / film.duration * n))] : vid.frames[n - 1];
+  if (cur && cur !== vid.cur) { vid.cur = cur; histogram(cur); numbers(cur); }
+  $('seek').value = film.currentTime;
+  thread.visible = n > 1 && !vid.pixels;
+  if (thread.visible) {
+    const at = thread.geometry.attributes.position, tint = thread.geometry.attributes.color;
+    vid.frames.forEach((p, i) => { at.setXYZ(i, ...p.pos); tint.setXYZ(i, ...p.tint); });
+    at.needsUpdate = tint.needsUpdate = true; thread.geometry.setDrawRange(0, n);
+  }
+  if (!cloud) return;
+  cloud.visible = vid.pixels;
+  if (vid.pixels) {
+    const u = cloud.material.uniforms;
+    if (film.currentTime !== vid.seen && film.readyState > 1) { if (vid.ready) pen.drawImage(film, 0, 0, still.width, still.height); u.map.value.needsUpdate = true; vid.seen = film.currentTime; }
+    u.k.value = gl.domElement.height / 2 / Math.tan(cam.fov / 2 * RAD); u.tall.value += ((view === 'wheel' ? 0 : 1) - u.tall.value) * quick;
+  }
+}
+film.addEventListener('seeked', () => vid.seen = -1);
+for (const type of ['play', 'pause']) film.addEventListener(type, () => $('play').textContent = film.paused ? 'Play' : 'Pause');
+$('seek').oninput = e => seekTo(+e.target.value);
+$('play').onclick = playPause; $('shut').onclick = () => { closeVideo(); $('video').focus(); };
+$('grain').onclick = e => { const g = e.target.dataset.g; if (g) setGrain(g); };
+$('video').onclick = () => { if (picked) select(null); openSets(false); openVids($('vids').hidden); };
+$('choose').onclick = () => $('clip').click();
+$('clip').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openVideo(f, f.name); };
+$('sample').onclick = () => openVideo('videos/sunset.mp4', 'Sunset timelapse');
+
+/* ---------- Controls ---------- */
+$('views').onclick = e => { const v = e.target.dataset.v; if (v && v !== view) { history.replaceState(null, '', '#' + v); setView(v); } };
+$('tones').onclick = e => {
+  const t = e.target.closest('button')?.dataset.t; if (!t || t === tone) return;
+  tone = t; document.querySelectorAll('#tones button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t));
+  photos.forEach(p => p.hue = dotColor(p)); paintRing(); if (picked) histogram(picked); if (vid.on) { strip(); if (vid.cur) histogram(vid.cur); }
+};
+$('modes').onclick = e => { const m = e.target.closest('button')?.dataset.m; if (!m || m === mode) return; mode = m; if (picked) select(null); document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); layout(); if (vid.on) { strip(); if (vid.cur) numbers(vid.cur); } };
+$('add').onclick = () => $('files').click();
+$('files').onchange = e => { take(e.target.files); e.target.value = ''; };
+$('pick').onclick = () => { if (picked) select(null); openVids(false); closeVideo(); openSets($('sets').hidden); };
+$('sets').onchange = async e => {
+  const id = e.target.value;
+  if (e.target.checked) on.add(id); else on.delete(id);
+  try { localStorage.setItem('matisse-sets', JSON.stringify([...on].filter(x => x !== 'own'))); } catch {}
+  if (picked) select(null);
+  if (on.has(id) && id !== 'own') await load(id);
+  await layout(); hint();
+};
+$('close').onclick = () => select(null); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'Escape' && e.target.closest?.('#sets'))) return;
+  if (vid.on && vid.ready && !e.target.matches?.('input')) {
+    if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); return playPause(); }
+    const by = {ArrowRight: 1, ArrowLeft: -1}[e.key], n = vid.frames.length;
+    if (by) return seekTo(vid.frames[(vid.frames.indexOf(vid.cur) + by + n) % n].time);
+  }
+  const n = ['1', '2', '3'].indexOf(e.key);
+  if (n >= 0) $('views').children[n].click();
+  else if (e.key === 'Escape') { if (!$('vids').hidden) { openVids(false); $('video').focus(); } else if (!$('sets').hidden) { openSets(false); $('pick').focus(); } else if (picked) select(null); }
+  else if (!vid.on && e.key === 'ArrowRight') step(1); else if (!vid.on && e.key === 'ArrowLeft') step(-1);
+});
+let over = 0;
+addEventListener('dragenter', e => { e.preventDefault(); over++; $('drop').hidden = false; });
+addEventListener('dragleave', () => { if (--over <= 0) { over = 0; $('drop').hidden = true; } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); over = 0; $('drop').hidden = true; take(e.dataTransfer.files); });
+addEventListener('resize', resize);
+addEventListener('hashchange', () => { const v = location.hash.slice(1); if (TEXT[v] && v !== view) setView(v); });
+new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
+
+/* ---------- Collections: one folder each, listed in collections.json ---------- */
+let sets = [];
+const loading = {};
+function openSets(open) { $('sets').hidden = !open; $('pick').setAttribute('aria-expanded', open); }
+function listSets() {
+  const box = $('sets'), own = photos.filter(p => p.set === 'own').length; box.textContent = '';
+  const row = (id, name, count, credit) => {
+    const label = document.createElement('label'), tick = document.createElement('input'), n = document.createElement('span');
+    Object.assign(tick, {type: 'checkbox', id: 'set-' + id, value: id, checked: on.has(id)}); n.textContent = count;
+    label.append(tick, name, n); box.append(label);
+    if (credit) box.append(credit);
+  };
+  if (own) row('own', 'Your photos', own);
+  for (const c of sets) {
+    const p = document.createElement('p');
+    c.sources.forEach(([text, href], i) => { const a = document.createElement('a'); a.href = href; a.textContent = text; p.append(i ? ' and ' : '', a); });
+    p.append(', ' + c.license); row(c.id, c.name, c.count, p);
+  }
+  const foot = document.createElement('p'), a = document.createElement('a');
+  a.href = 'https://creativecommons.org/licenses/by/4.0/'; a.textContent = 'CC BY 4.0 license'; foot.className = 'foot';
+  foot.append('All images were resized and some borders cropped. ', a); box.append(foot);
+}
+function hint() { if (vid.on) return; if (!shown().length) say('Turn on a collection or add your photos', true); else if (!busy) say(''); }
+const load = id => loading[id] ||= (async () => {
+  const set = sets.find(c => c.id === id); say('Loading ' + set.name.toLowerCase(), photos.length > 0);
+  try {
+    const get = async f => { const r = await fetch(`${id}/${f}`); if (!r.ok) throw r.status; return r; };
+    const [rows, sheet] = await Promise.all([get('photos.json').then(r => r.json()), get('atlas.jpg').then(r => r.blob()).then(b => createImageBitmap(b))]);
+    const c = document.createElement('canvas'); c.width = sheet.width; c.height = sheet.height;
+    const page = addPage(c); page.ctx.drawImage(sheet, 0, 0); sheet.close();
+    for (let i = 0; i < rows.length; i++) {
+      const [w, h, cap, ...big] = rows[i];
+      addPhoto(page, w, h, {set: id, cap, license: set.license, no: i, big});
+      if (i % 25 === 24) await pause();
+    }
+    say('');
+  } catch { delete loading[id]; on.delete(id); listSets(); say(set.name + ' did not load. Check your connection and try again.', true); quiet = setTimeout(say, 6000, ''); }
+})();
+
+/* ---------- Start ---------- */
+(async () => {
+  theme(); resize(); gl.setAnimationLoop(draw);
+  const v = location.hash.slice(1), first = TEXT[v] ? v : 'cylinder';
+  try { sets = await fetch('collections.json').then(r => r.json()); } catch { say('The collections did not load. You can still add your own photos.'); }
+  let want = sets.map(c => c.id);
+  try { const kept = JSON.parse(localStorage.getItem('matisse-sets')); if (Array.isArray(kept)) want = want.filter(id => kept.includes(id)); } catch {}
+  want.forEach(id => on.add(id)); listSets();
+  if (want.length) await load(want[0]);
+  setView(first, true);
+  if (want.length > 1) { for (const id of want.slice(1)) if (on.has(id)) await load(id); await layout(); }
+  if (sets.length) hint();
+})();
+window.matisse = {vid, openVideo, photos, circularMedian, peakHue, select, take, get view() { return view; }, get burst() { return burst; }};
+}
+</script>
+</body>
+</html>
