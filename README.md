@@ -47,7 +47,7 @@ Use **Add photos** or **Video** to open your own files, or drop them on the page
 - `index.html`: the whole app
 - `collections.json`: the list of photo collections, with their sources
 - `landscapes/`, `paintings/`, `plants/`, `food/`, `cities/`, `space/`: one folder per collection, with small photos in `atlas.jpg`, larger ones in numbered sheets of nine, and sizes and captions in `photos.json`
-- `videos/sunset.mp4`: the sample clip
+- `videos/`: the sample clips
 - `card.jpg`: the picture shown when the link is shared
 
 ## Photo credits
@@ -62,6 +62,18 @@ All images were resized, and some borders were cropped.
 | Japanese food | [RuinDig/Yuki Uchida](https://github.com/RuinDig) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Cities | [Shail Shetye](https://github.com/shetyeshail/photos_CHI) and [Marc David Vardai](https://github.com/vardai/Photography) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Space | NASA, from [artemis-ii-wallpapers](https://github.com/JadenMajid/artemis-ii-wallpapers), and Landsat images by [Leonardo Uieda](https://github.com/leouieda/landsat-wallpapers) | Public domain |
+
+## Video credits
+
+The Creative Commons clips were resized and have no sound.
+
+| Clip | Source | License |
+| --- | --- | --- |
+| Sunset timelapse | Andrés Gómez | |
+| Flower opening | [MDN shared assets](https://github.com/mdn/shared-assets) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Big Buck Bunny, first minute | Blender Foundation, [peach.blender.org](https://peach.blender.org/about/) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Sintel trailer | Blender Foundation, [durian.blender.org](https://durian.blender.org/about/) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Tears of Steel, one scene | Blender Foundation, [mango.blender.org](https://mango.blender.org/about/) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 ---
 

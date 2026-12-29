@@ -40,7 +40,8 @@ h1{margin:0;font-size:clamp(26px,4vw,36px);line-height:1.05;font-weight:700;lett
 .main{background:var(--ink);color:var(--bg);font-weight:500}
 .second{background:var(--card);font-weight:500}
 #sets,#vids{position:fixed;top:72px;right:20px;width:340px;max-height:calc(100% - 230px);overflow:auto;background:var(--card);border-radius:12px;padding:8px 16px 14px;z-index:2}
-#vids{padding:16px;display:grid;gap:10px}#vids p{margin:0;font-size:14px;color:var(--soft)}#vids .second{background:var(--bg)}
+#vids{padding:16px;display:grid;gap:10px}#vids p{margin:0;font-size:14px;color:var(--soft)}#vids .second{background:var(--bg)}#vids .fine{font-size:13px}
+#samples{display:grid;gap:6px}#samples button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}#samples span{color:var(--soft);font-weight:400;font-size:14px}
 #sets label{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:500;cursor:pointer}
 #sets input{width:20px;height:20px;margin:0;accent-color:var(--ink);flex:none}
 #sets label span{margin-left:auto;color:var(--soft);font-weight:400;font-variant-numeric:tabular-nums}
@@ -115,8 +116,9 @@ dt{color:var(--soft)}dd{margin:0;font-weight:500;font-variant-numeric:tabular-nu
 <section id="sets" hidden aria-label="Collections"></section>
 <section id="vids" hidden aria-label="Video">
   <button class="main" id="choose">Choose a video</button>
-  <button class="second" id="sample">Try a sunset timelapse</button>
   <p>Every frame becomes a dot. Your video stays in this browser.</p>
+  <div id="samples" role="group" aria-label="Sample videos"></div>
+  <p class="fine"><a href="https://peach.blender.org/about/">Big Buck Bunny</a>, <a href="https://durian.blender.org/about/">Sintel</a> and <a href="https://mango.blender.org/about/">Tears of Steel</a> are by the Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The flower is from <a href="https://github.com/mdn/shared-assets">MDN</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. All were resized and have no sound.</p>
 </section>
 <section id="panel" hidden aria-label="Selected photo">
   <video id="film" muted playsinline loop preload="auto" hidden></video>
@@ -784,7 +786,16 @@ $('grain').onclick = e => { const g = e.target.dataset.g; if (g) setGrain(g); };
 $('video').onclick = () => { if (picked) select(null); openSets(false); openVids($('vids').hidden); };
 $('choose').onclick = () => $('clip').click();
 $('clip').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openVideo(f, f.name); };
-$('sample').onclick = () => openVideo('videos/sunset.mp4', 'Sunset timelapse');
+// Sample clips: file, name, length and the credit shown while it plays.
+const SAMPLES = [
+  ['sunset', 'Sunset timelapse', '40 s', ''],
+  ['flower', 'Flower opening', '5 s', ', CC0'],
+  ['big-buck-bunny', 'Big Buck Bunny', '1 min', ' by the Blender Foundation, CC BY 3.0'],
+  ['sintel', 'Sintel trailer', '52 s', ' by the Blender Foundation, CC BY 3.0'],
+  ['tears-of-steel', 'Tears of Steel', '1 min 10 s', ' by the Blender Foundation, CC BY 3.0'],
+];
+$('samples').innerHTML = SAMPLES.map(([file, name, long]) => `<button class="second" id="sample-${file}">${name}<span>${long}</span></button>`).join('');
+SAMPLES.forEach(([file, name, , credit]) => $('sample-' + file).onclick = () => openVideo(`videos/${file}.mp4`, name + credit));
 
 /* ---------- Controls ---------- */
 $('views').onclick = e => { const v = e.target.dataset.v; if (v && v !== view) { history.replaceState(null, '', '#' + v); setView(v); } };
